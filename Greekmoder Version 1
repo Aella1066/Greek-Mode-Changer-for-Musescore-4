@@ -1,0 +1,225 @@
+// The Idea of this code is to help newer composers to understand better the usage of the greek modes, 
+// The Whole Code is still in portuguese since it is the language i am coding in, but I'll change it
+
+
+
+
+import QtQuick 2.0
+import MuseScore 3.0
+
+MuseScore {
+    version: "1.0"
+    description: "Transforma notas selecionadas para os modos gregos"
+    menuPath: "Plugins.Transformador de Modos Gregos"
+    
+    readonly property var modes: ({
+        "Jônio": [0, 2, 4, 5, 7, 9, 11],
+        "Dórico": [0, 2, 3, 5, 7, 9, 10],
+        "Frígio": [0, 1, 3, 5, 7, 8, 10],
+        "Lídio": [0, 2, 4, 6, 7, 9, 11],
+        "Mixolídio": [0, 2, 4, 5, 7, 9, 10],
+        "Eólio": [0, 2, 3, 5, 7, 8, 10],
+        "Lócrio": [0, 1, 3, 5, 6, 8, 10]
+    })
+    
+    readonly property var noteMap: ({
+        "C": 0, "C#": 1, "D": 2, "Eb": 3, "E": 4,
+        "F": 5, "F#": 6, "G": 7, "G#": 8, "A": 9, "Bb": 10, "B": 11
+    })
+    
+    property string message: ""
+    
+    function transformNotes(rootName, modeName) {
+        if (!curScore) {
+            message = "ERROR: No score"
+            return
+        }
+        
+        var rootMidi = noteMap[rootName]
+        var modeIntervals = modes[modeName]
+        
+        if (rootMidi === undefined || !modeIntervals) {
+            message = "ERROR: Invalid input"
+            return
+        }
+        
+        curScore.startCmd()
+        
+        var cursor = curScore.newCursor()
+        cursor.rewind(0)
+        
+        var count = 0
+        var changed = 0
+        
+        while (cursor.segment) {
+            var chord = cursor.element
+            
+            if (chord && chord.type === Element.CHORD) {
+                for (var i = 0; i < chord.notes.length; i++) {
+                    count++
+                    var note = chord.notes[i]
+                    var oldPitch = note.pitch
+                    var pitchClass = oldPitch % 12
+                    var octave = Math.floor(oldPitch / 12)
+                    
+                    var bestDegree = 0
+                    var bestDiff = 6
+                    
+                    for (var m = 0; m < modeIntervals.length; m++) {
+                        var targetClass = (rootMidi + modeIntervals[m]) % 12
+                        var diff = Math.abs(targetClass - pitchClass)
+                        if (diff > 6) diff = 12 - diff
+                        
+                        if (diff < bestDiff) {
+                            bestDiff = diff
+                            bestDegree = m
+                        }
+                    }
+                    
+                    var newClass = (rootMidi + modeIntervals[bestDegree]) % 12
+                    var newPitch = (octave * 12) + newClass
+                    
+                    if (newPitch !== oldPitch) {
+                        note.pitch = newPitch
+                        changed++
+                    }
+                }
+            }
+            
+            cursor.next()
+        }
+        
+        curScore.endCmd()
+        
+        if (changed > 0) {
+            message = "✓ Changed " + changed + " of " + count + " notes to " + modeName + " in " + rootName
+        } else if (count > 0) {
+            message = "✓ All " + count + " notes already in " + modeName + " in " + rootName
+        } else {
+            message = "✗ No notes found"
+        }
+    }
+    
+    onRun: {
+        if (!curScore) {
+            return
+        }
+        
+        var component = Qt.createComponent("data:text/qml,
+import QtQuick 2.0
+import QtQuick.Controls 2.2
+import QtQuick.Layouts 1.3
+
+ApplicationWindow {
+    id: w
+    title: 'Greek Mode Transformer'
+    width: 400
+    height: 380
+    modality: Qt.NonModal
+    flags: Qt.Window | Qt.WindowStaysOnTopHint
+    visible: true
+    
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 20
+        spacing: 15
+        
+        Rectangle {
+            Layout.fillWidth: true
+            height: 50
+            color: '#e3f2fd'
+            radius: 5
+            
+           
+            }
+        }
+        
+        Text {
+            text: 'Select notes → Choose mode → Click APPLY'
+            font.pixelSize: 11
+            color: '#555'
+        }
+        
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+            
+            Text { 
+                text: 'Root:' 
+                font.bold: true
+                Layout.preferredWidth: 80 
+            }
+            ComboBox {
+                id: r
+                model: ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B']
+                currentIndex: 4
+                Layout.fillWidth: true
+            }
+        }
+        
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+            
+            Text { 
+                text: 'Mode:' 
+                font.bold: true
+                Layout.preferredWidth: 80 
+            }
+            ComboBox {
+                id: m
+                model: ['Jônio', 'Dórico', 'Frígio', 'Lídio', 'Mixolídio', 'Eólio', 'Lócrio']
+                currentIndex: 5
+                Layout.fillWidth: true
+            }
+        }
+        
+        Rectangle {
+            Layout.fillHeight: true
+            Layout.fillWidth: true
+            color: '#f5f5f5'
+            radius: 5
+            border.color: '#ddd'
+            border.width: 1
+            
+            Text {
+                id: msg
+                anchors.fill: parent
+                anchors.margins: 15
+                text: 'Select root note and mode, then click APPLY to transform all notes in the score.'
+                wrapMode: Text.WordWrap
+                verticalAlignment: Text.AlignVCenter
+                font.pixelSize: 10
+                color: '#666'
+            }
+        }
+        
+        RowLayout {
+            Button {
+                text: 'APPLY TRANSFORMATION'
+                Layout.fillWidth: true
+                highlighted: true
+                font.bold: true
+                height: 40
+                
+                onClicked: {
+                    ms.transformNotes(r.currentText, m.currentText)
+                    msg.text = ms.message
+                    msg.color = ms.message.indexOf('✓') === 0 ? '#2e7d32' : '#c62828'
+                }
+            }
+        }
+        
+        Button {
+            text: 'Close'
+            Layout.fillWidth: true
+            onClicked: w.close()
+        }
+    }
+}
+")
+        
+        var dialog = component.createObject(null)
+        dialog.show()
+    }
+}
