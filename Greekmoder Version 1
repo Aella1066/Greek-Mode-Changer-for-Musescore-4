@@ -1,6 +1,6 @@
 // The Idea of this code is to help newer composers to understand better the usage of the greek modes, 
 // The Whole Code is still in portuguese since it is the language i am coding in, but I'll change it
-// It sis meant to work in 4.6.5
+// It is meant to work in musescore 3.0, since the 4.0 versions contain an API that limit the plugins
 
 
 
